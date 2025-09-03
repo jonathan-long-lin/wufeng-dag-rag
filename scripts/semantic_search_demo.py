@@ -5,31 +5,42 @@ Semantic search demo for Wufeng Lin Family collections across Chinese, English, 
 
 import chromadb
 from chromadb.config import Settings
-import hashlib
+from sentence_transformers import SentenceTransformer
 from typing import List, Dict, Any
 
 
-def simple_text_embedding(text: str, dimension: int = 384) -> List[float]:
-    """Create a simple hash-based embedding (same as in pipeline)."""
-    hash_object = hashlib.md5(text.encode())
-    hash_hex = hash_object.hexdigest()
+# Initialize sentence transformer models
+MODEL_MULTILINGUAL = "paraphrase-multilingual-MiniLM-L12-v2"
+MODEL_ENGLISH = "all-MiniLM-L6-v2"
+
+# Global model cache
+_model_cache = {}
+
+def get_sentence_transformer(model_name: str) -> SentenceTransformer:
+    """Get or create a cached sentence transformer model."""
+    if model_name not in _model_cache:
+        _model_cache[model_name] = SentenceTransformer(model_name)
+    return _model_cache[model_name]
+
+def sentence_embedding(text: str, language: str = "multilingual") -> List[float]:
+    """Create sentence embeddings using sentence-transformers."""
+    # Choose appropriate model based on language
+    if language == "en":
+        model = get_sentence_transformer(MODEL_ENGLISH)
+    else:
+        # Use multilingual model for Chinese, Japanese, and mixed content
+        model = get_sentence_transformer(MODEL_MULTILINGUAL)
     
-    embedding = []
-    for i in range(0, len(hash_hex), 2):
-        val = int(hash_hex[i:i+2], 16) / 255.0
-        embedding.append(val)
-    
-    while len(embedding) < dimension:
-        embedding.extend(embedding[:min(len(embedding), dimension - len(embedding))])
-    
-    return embedding[:dimension]
+    # Generate embedding
+    embedding = model.encode(text, convert_to_tensor=False)
+    return embedding.tolist()
 
 
-def search_collection(client, collection_name: str, query: str, n_results: int = 3) -> Dict[str, Any]:
+def search_collection(client, collection_name: str, query: str, language: str = "multilingual", n_results: int = 3) -> Dict[str, Any]:
     """Search a specific collection for relevant documents."""
     try:
         collection = client.get_collection(collection_name)
-        query_embedding = simple_text_embedding(query)
+        query_embedding = sentence_embedding(query, language)
         
         results = collection.query(
             query_embeddings=[query_embedding],
@@ -40,6 +51,7 @@ def search_collection(client, collection_name: str, query: str, n_results: int =
         return {
             "collection": collection_name,
             "query": query,
+            "language": language,
             "results": results,
             "status": "success"
         }
@@ -84,13 +96,17 @@ def main():
         print("-" * 40)
         
         for collection_name in collections:
-            lang = collection_name.split("_")[-1] if "_" in collection_name else "zh"
-            if lang == "text":
-                lang = "zh"
+            # Determine language based on collection name
+            if "text_en" in collection_name:
+                lang = "en"
+            elif "text_ja" in collection_name:
+                lang = "ja"
+            else:
+                lang = "zh"  # Default to Chinese for the base collection
             
             print(f"\n📚 Collection: {collection_name} ({lang.upper()})")
             
-            result = search_collection(client, collection_name, query, n_results=2)
+            result = search_collection(client, collection_name, query, language=lang, n_results=2)
             
             if result["status"] == "success":
                 results = result["results"]

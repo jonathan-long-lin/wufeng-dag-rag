@@ -1,6 +1,5 @@
 #!/bin/bash
-# Start FastAPI Backend
+# Start FastAPI Backend with UV
 echo "🚀 Starting FastAPI Backend..."
 cd "$(dirname "$0")"
-source ../.venv/bin/activate
-python web_interface.py
+uv run python web_interface.py

@@ -1,40 +1,49 @@
 """Text processing assets for the Dagster project."""
 
 import os
-import hashlib
 import json
 from typing import List, Dict, Any
 from dataclasses import dataclass
 
 from dagster import asset
 import pandas as pd
+from sentence_transformers import SentenceTransformer
 
 
 # Module-level constants for text processing
-TEXT_FILE_PATH_ZH = "/Users/jo-lin/dag2rag/dagster-chroma-bigquery/data/wufeng_lin_family.txt"
-TEXT_FILE_PATH_EN = "/Users/jo-lin/dag2rag/dagster-chroma-bigquery/data/wufeng_lin_family_en.txt"
-TEXT_FILE_PATH_JA = "/Users/jo-lin/dag2rag/dagster-chroma-bigquery/data/wufeng_lin_family_ja.txt"
+DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), "data")
+TEXT_FILE_PATH_ZH = os.path.join(DATA_DIR, "wufeng_lin_family.txt")
+TEXT_FILE_PATH_EN = os.path.join(DATA_DIR, "wufeng_lin_family_en.txt")
+TEXT_FILE_PATH_JA = os.path.join(DATA_DIR, "wufeng_lin_family_ja.txt")
 CHUNK_SIZE = 500
 OVERLAP = 50
 
+# Initialize sentence transformer models for different languages
+# Using multilingual models that work well for Chinese, English, and Japanese
+MODEL_MULTILINGUAL = "paraphrase-multilingual-MiniLM-L12-v2"
+MODEL_ENGLISH = "all-MiniLM-L6-v2"
 
-def simple_text_embedding(text: str, dimension: int = 384) -> List[float]:
-    """Create a simple hash-based embedding for demonstration purposes."""
-    # Create a simple hash-based embedding
-    hash_object = hashlib.md5(text.encode())
-    hash_hex = hash_object.hexdigest()
+# Global model cache
+_model_cache = {}
+
+def get_sentence_transformer(model_name: str) -> SentenceTransformer:
+    """Get or create a cached sentence transformer model."""
+    if model_name not in _model_cache:
+        _model_cache[model_name] = SentenceTransformer(model_name)
+    return _model_cache[model_name]
+
+def sentence_embedding(text: str, language: str = "multilingual") -> List[float]:
+    """Create sentence embeddings using sentence-transformers."""
+    # Choose appropriate model based on language
+    if language == "en":
+        model = get_sentence_transformer(MODEL_ENGLISH)
+    else:
+        # Use multilingual model for Chinese, Japanese, and mixed content
+        model = get_sentence_transformer(MODEL_MULTILINGUAL)
     
-    # Convert hash to a list of floats
-    embedding = []
-    for i in range(0, len(hash_hex), 2):
-        val = int(hash_hex[i:i+2], 16) / 255.0  # Normalize to 0-1
-        embedding.append(val)
-    
-    # Pad or truncate to desired dimension
-    while len(embedding) < dimension:
-        embedding.extend(embedding[:min(len(embedding), dimension - len(embedding))])
-    
-    return embedding[:dimension]
+    # Generate embedding
+    embedding = model.encode(text, convert_to_tensor=False)
+    return embedding.tolist()
 
 
 @asset
@@ -66,16 +75,66 @@ def text_data_ja() -> str:
 
 
 def _split_text_chunks(text: str, lang: str) -> pd.DataFrame:
+    """Split text into chunks that are more sentence-aware."""
+    import re
+    
+    # Define sentence splitting patterns for different languages
+    if lang == "en":
+        # English sentence boundaries
+        sentence_pattern = r'(?<=[.!?])\s+'
+    elif lang == "ja":
+        # Japanese sentence boundaries (including Japanese punctuation)
+        sentence_pattern = r'(?<=[。！？])\s*'
+    else:  # Chinese and other languages
+        # Chinese sentence boundaries
+        sentence_pattern = r'(?<=[。！？；])\s*'
+    
+    # Split into sentences first
+    sentences = re.split(sentence_pattern, text)
+    sentences = [s.strip() for s in sentences if s.strip()]
+    
     chunks = []
-    for i in range(0, len(text), CHUNK_SIZE - OVERLAP):
-        chunk = text[i:i + CHUNK_SIZE]
-        if chunk.strip():
+    current_chunk = ""
+    current_start = 0
+    chunk_index = 0
+    
+    for sentence in sentences:
+        # If adding this sentence would exceed chunk size, finalize current chunk
+        if len(current_chunk) + len(sentence) > CHUNK_SIZE and current_chunk:
             chunks.append({
-                'chunk_id': f"chunk_{lang}_{i}",
-                'content': chunk.strip(),
-                'start_position': i,
-                'end_position': min(i + CHUNK_SIZE, len(text))
+                'chunk_id': f"chunk_{lang}_{chunk_index}",
+                'content': current_chunk.strip(),
+                'start_position': current_start,
+                'end_position': current_start + len(current_chunk)
             })
+            chunk_index += 1
+            
+            # Start new chunk with overlap consideration
+            if len(current_chunk) > OVERLAP:
+                # Find a good place to start the new chunk with overlap
+                overlap_start = max(0, len(current_chunk) - OVERLAP)
+                overlap_text = current_chunk[overlap_start:]
+                current_chunk = overlap_text + " " + sentence
+                current_start = current_start + overlap_start
+            else:
+                current_chunk = sentence
+                current_start = current_start + len(current_chunk) - len(sentence)
+        else:
+            # Add sentence to current chunk
+            if current_chunk:
+                current_chunk += " " + sentence
+            else:
+                current_chunk = sentence
+    
+    # Add the last chunk if it exists
+    if current_chunk.strip():
+        chunks.append({
+            'chunk_id': f"chunk_{lang}_{chunk_index}",
+            'content': current_chunk.strip(),
+            'start_position': current_start,
+            'end_position': current_start + len(current_chunk)
+        })
+    
     return pd.DataFrame(chunks)
 
 @asset
@@ -94,40 +153,56 @@ def text_chunks_ja(text_data_ja: str) -> pd.DataFrame:
     return _split_text_chunks(text_data_ja, lang="ja")
 
 
-def _make_embeddings(text_chunks: pd.DataFrame) -> pd.DataFrame:
+def _make_embeddings(text_chunks: pd.DataFrame, language: str = "multilingual") -> pd.DataFrame:
+    """Generate sentence embeddings for text chunks using sentence-transformers."""
     result_df = text_chunks.copy()
     embeddings = []
+    
+    # Choose model based on language
+    if language == "en":
+        model_name = MODEL_ENGLISH
+    else:
+        model_name = MODEL_MULTILINGUAL
+    
     for text in text_chunks['content']:
-        embedding = simple_text_embedding(text)
+        embedding = sentence_embedding(text, language)
         embeddings.append(embedding)
+    
     result_df['embedding'] = embeddings
-    result_df['embedding_model'] = 'simple_hash_embedding'
+    result_df['embedding_model'] = model_name
     result_df['embedding_dimension'] = len(embeddings[0]) if embeddings else 0
     return result_df
 
 @asset
 def text_embeddings(text_chunks: pd.DataFrame) -> pd.DataFrame:
-    """Generate embeddings for Chinese text chunks."""
-    return _make_embeddings(text_chunks)
+    """Generate embeddings for Chinese text chunks using multilingual sentence transformer."""
+    return _make_embeddings(text_chunks, language="zh")
 
 @asset
 def text_embeddings_en(text_chunks_en: pd.DataFrame) -> pd.DataFrame:
-    """Generate embeddings for English text chunks."""
-    return _make_embeddings(text_chunks_en)
+    """Generate embeddings for English text chunks using English sentence transformer."""
+    return _make_embeddings(text_chunks_en, language="en")
 
 @asset
 def text_embeddings_ja(text_chunks_ja: pd.DataFrame) -> pd.DataFrame:
-    """Generate embeddings for Japanese text chunks."""
-    return _make_embeddings(text_chunks_ja)
+    """Generate embeddings for Japanese text chunks using multilingual sentence transformer."""
+    return _make_embeddings(text_chunks_ja, language="ja")
 
 
 def _create_chroma_collection(collection_name: str, description: str) -> Dict[str, Any]:
     import chromadb
     from chromadb.config import Settings
-    client = chromadb.HttpClient(
-        host="localhost",
-        port=8000,
-        settings=Settings(allow_reset=True)
+    import os
+    
+    # Use persistent client instead of HTTP client for development
+    # Use shared ChromaDB path accessible to both pipeline and backend
+    chroma_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), "shared", "chroma_db")
+    client = chromadb.PersistentClient(
+        path=chroma_path,
+        settings=Settings(
+            allow_reset=True,
+            anonymized_telemetry=False
+        )
     )
     try:
         client.delete_collection(collection_name)
@@ -167,10 +242,17 @@ def _insert_embeddings_to_chroma(
 ) -> Dict[str, Any]:
     import chromadb
     from chromadb.config import Settings
-    client = chromadb.HttpClient(
-        host="localhost",
-        port=8000,
-        settings=Settings(allow_reset=True)
+    import os
+    
+    # Use persistent client instead of HTTP client for development
+    # Use shared ChromaDB path accessible to both pipeline and backend
+    chroma_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), "shared", "chroma_db")
+    client = chromadb.PersistentClient(
+        path=chroma_path,
+        settings=Settings(
+            allow_reset=True,
+            anonymized_telemetry=False
+        )
     )
     collection = client.get_collection(wufeng_text_collection["collection_name"])
     ids = text_embeddings['chunk_id'].tolist()
