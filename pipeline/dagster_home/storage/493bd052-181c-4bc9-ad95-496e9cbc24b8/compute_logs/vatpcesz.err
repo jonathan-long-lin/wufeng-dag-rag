@@ -1,0 +1,24 @@
+[32m2025-09-02 18:43:06 +0900[0m - dagster - [34mDEBUG[0m - __ASSET_JOB - 493bd052-181c-4bc9-ad95-496e9cbc24b8 - 6250 - LOGS_CAPTURED - Started capturing logs in process (pid: 6250).
+[32m2025-09-02 18:43:06 +0900[0m - dagster - [34mDEBUG[0m - __ASSET_JOB - 493bd052-181c-4bc9-ad95-496e9cbc24b8 - 6250 - text_data - STEP_START - Started execution of step "text_data".
+[32m2025-09-02 18:43:06 +0900[0m - dagster - [34mERROR[0m - [31m__ASSET_JOB - 493bd052-181c-4bc9-ad95-496e9cbc24b8 - 6250 - text_data - STEP_FAILURE - Execution of step "text_data" failed.
+
+dagster._core.errors.DagsterExecutionStepExecutionError: Error occurred while executing op "text_data"::
+
+TypeError: TextProcessingConfig.__init__() missing 3 required positional arguments: 'text_file_path', 'chunk_size', and 'overlap'
+
+Stack Trace:
+  File "/Users/jo-lin/dag2rag/dagster-chroma-bigquery/.venv/lib/python3.12/site-packages/dagster/_core/execution/plan/utils.py", line 57, in op_execution_error_boundary
+    yield
+  File "/Users/jo-lin/dag2rag/dagster-chroma-bigquery/.venv/lib/python3.12/site-packages/dagster/_utils/__init__.py", line 392, in iterate_with_context
+    next_output = next(iterator)
+                  ^^^^^^^^^^^^^^
+  File "/Users/jo-lin/dag2rag/dagster-chroma-bigquery/.venv/lib/python3.12/site-packages/dagster/_core/execution/plan/compute_generator.py", line 137, in _coerce_op_compute_fn_to_iterator
+    result = invoke_compute_fn(
+             ^^^^^^^^^^^^^^^^^^
+  File "/Users/jo-lin/dag2rag/dagster-chroma-bigquery/.venv/lib/python3.12/site-packages/dagster/_core/execution/plan/compute_generator.py", line 108, in invoke_compute_fn
+    args_to_pass["config"] = construct_config_from_context(
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/jo-lin/dag2rag/dagster-chroma-bigquery/.venv/lib/python3.12/site-packages/dagster/_core/execution/plan/compute_generator.py", line 123, in construct_config_from_context
+    return config_arg_cls(
+           ^^^^^^^^^^^^^^^
+[0m

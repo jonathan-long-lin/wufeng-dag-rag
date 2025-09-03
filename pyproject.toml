@@ -1,0 +1,36 @@
+[project]
+name = "dagster-chroma-bigquery"
+version = "0.1.0"
+description = "A Dagster project that integrates BigQuery and ChromaDB."
+authors = [{name = "Jonathan Lin", email = "lin-jonathan@gmo-tenbin.ai"}]
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "chromadb>=1.0.20",
+    "dagster>=1.11.8",
+    "dagster-webserver>=1.11.8",
+    "fastapi>=0.116.1",
+    "pandas>=2.0.0",
+    "requests>=2.32.5",
+    "sentence-transformers>=5.1.0",
+    "uvicorn>=0.35.0",
+]
+readme = "README.md"
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "black",
+    "ruff",
+    "mypy"
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.dagster]
+module_name = "dagster_project"
+
+[tool.hatch.build.targets.wheel]
+packages = ["dagster_project"]

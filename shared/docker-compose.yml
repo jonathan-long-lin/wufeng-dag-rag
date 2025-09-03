@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  dagster:
+    build: .
+    container_name: dagster-dev
+    ports:
+      - "3000:3000"
+    environment:
+      - DAGSTER_HOME=/app/dagster_home
+      - PYTHONPATH=/app
+    volumes:
+      # Mount local code for development (optional - comment out for production)
+      - .:/app
+      # Persist Dagster storage
+      - dagster_storage:/app/dagster_home
+      # Mount Google Cloud credentials if needed
+      # - ~/.config/gcloud:/home/dagster/.config/gcloud:ro
+      # - ./service-account-key.json:/app/service-account-key.json:ro
+    depends_on:
+      - chromadb
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: chromadb
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma_data:/chroma/chroma
+    environment:
+      - CHROMA_SERVER_HOST=0.0.0.0
+      - CHROMA_SERVER_PORT=8000
+      - CHROMA_LOG_LEVEL=INFO
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # Optional: PostgreSQL for Dagster storage (instead of file-based)
+  postgres:
+    image: postgres:15-alpine
+    container_name: dagster-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=dagster
+      - POSTGRES_USER=dagster
+      - POSTGRES_PASSWORD=dagster
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    profiles:
+      - postgres
+
+volumes:
+  dagster_storage:
+    driver: local
+  chroma_data:
+    driver: local
+  postgres_data:
+    driver: local
+
+networks:
+  default:
+    name: dagster-network

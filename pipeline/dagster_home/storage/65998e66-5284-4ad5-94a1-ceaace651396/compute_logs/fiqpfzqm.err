@@ -1,0 +1,7 @@
+[32m2025-09-03 09:40:47 +0900[0m - dagster - [34mDEBUG[0m - __ASSET_JOB - 65998e66-5284-4ad5-94a1-ceaace651396 - 35721 - LOGS_CAPTURED - Started capturing logs in process (pid: 35721).
+[32m2025-09-03 09:40:47 +0900[0m - dagster - [34mDEBUG[0m - __ASSET_JOB - 65998e66-5284-4ad5-94a1-ceaace651396 - 35721 - text_data - STEP_START - Started execution of step "text_data".
+[32m2025-09-03 09:40:47 +0900[0m - dagster - [34mDEBUG[0m - __ASSET_JOB - 65998e66-5284-4ad5-94a1-ceaace651396 - 35721 - text_data - STEP_OUTPUT - Yielded output "result" of type "String". (Type check passed).
+[32m2025-09-03 09:40:47 +0900[0m - dagster - [34mDEBUG[0m - __ASSET_JOB - 65998e66-5284-4ad5-94a1-ceaace651396 - text_data - Writing file at: /Users/jo-lin/dag2rag/dagster-chroma-bigquery/.tmp_dagster_home_22dr9ljp/storage/text_data using PickledObjectFilesystemIOManager...
+[32m2025-09-03 09:40:47 +0900[0m - dagster - [34mDEBUG[0m - __ASSET_JOB - 65998e66-5284-4ad5-94a1-ceaace651396 - 35721 - text_data - ASSET_MATERIALIZATION - Materialized value text_data.
+[32m2025-09-03 09:40:47 +0900[0m - dagster - [34mDEBUG[0m - __ASSET_JOB - 65998e66-5284-4ad5-94a1-ceaace651396 - 35721 - text_data - HANDLED_OUTPUT - Handled output "result" using IO manager "io_manager"
+[32m2025-09-03 09:40:47 +0900[0m - dagster - [34mDEBUG[0m - __ASSET_JOB - 65998e66-5284-4ad5-94a1-ceaace651396 - 35721 - text_data - STEP_SUCCESS - Finished execution of step "text_data" in 124ms.
